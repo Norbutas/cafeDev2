@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Café Dev | Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #4e342e; --accent: #a1887f; --bg: #fdfbf9; --card: #ffffff; --text: #2d2d2d; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); margin: 0; display: flex; }
+        .sidebar { width: 240px; background: var(--primary); color: white; padding: 40px 20px; position: fixed; height: 100vh; }
+        .main-content { flex: 1; margin-left: 280px; padding: 40px; }
+        .card { background: var(--card); padding: 25px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.02); margin-bottom: 30px; border: 1px solid #f0f0f0; }
+        h2 { font-family: 'Playfair Display', serif; color: var(--primary); }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
+        input, select { width: 100%; padding: 12px; margin: 8px 0 15px; border: 1px solid #ddd; border-radius: 8px; box-sizing: border-box; }
+        button { width: 100%; padding: 14px; background: var(--primary); color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+        .badge-price { background: #f1f8e9; color: #388e3c; padding: 4px 8px; border-radius: 6px; font-weight: 600; }
+        #toast { position: fixed; bottom: 20px; right: 20px; padding: 15px 25px; background: #333; color: white; border-radius: 8px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h1>Café Dev</h1>
+    <p>Painel Administrativo</p>
+</div>
+
+<div class="main-content">
+    <div class="grid">
+        <div class="card">
+            <h2> Novo Cliente</h2>
+            <form id="clienteForm">
+                <input type="text" id="nomeCliente" placeholder="Nome" required>
+                <input type="email" id="emailCliente" placeholder="E-mail" required>
+                <button type="submit">Cadastrar</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2> Lançar Venda</h2>
+            <form id="pedidoForm">
+                <select id="clienteSelect" required>
+                    <option value="">Carregando clientes...</option>
+                </select>
+                <input type="text" id="descPedido" placeholder="Descrição do café" required>
+                <input type="number" id="valorPedido" step="0.01" placeholder="Valor R$" required>
+                <button type="submit" id="btnPedido">Finalizar Pedido</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Últimos Pedidos</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Cliente</th>
+                    <th>Descrição</th>
+                    <th>Total</th>
+                    <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody id="corpoTabela"></tbody>
+        </table>
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+    let editandoPedidoId = null;
+
+    // ESSA FUNÇÃO É A QUE RESOLVE O SEU PROBLEMA DO SELECT
+    async function carregarDados() {
+        try {
+            // Busca clientes para o SELECT
+            const resC = await fetch('/clientes');
+            const clientes = await resC.json();
+            const select = document.getElementById('clienteSelect');
+            
+            select.innerHTML = '<option value="">-- Selecione um Cliente --</option>';
+            clientes.forEach(c => {
+                select.innerHTML += `<option value="${c.id}">${c.nome}</option>`;
+            });
+
+            carregarPedidos();
+        } catch (e) {
+            console.error("Erro ao carregar dados:", e);
+        }
+    }
+
+    async function carregarPedidos() {
+        const resP = await fetch('/pedidos');
+        const pedidos = await resP.json();
+        const tabela = document.getElementById('corpoTabela');
+        tabela.innerHTML = '';
+
+        pedidos.forEach(p => {
+            const tag = p.modificado ? '<small style="color:orange">(Editado)</small>' : '';
+            tabela.innerHTML += `
+                <tr>
+                    <td><b>${p.cliente ? p.cliente.nome : 'N/A'}</b></td>
+                    <td>${p.descricao} ${tag}</td>
+                    <td><span class="badge-price">R$ ${p.valorTotal.toFixed(2)}</span></td>
+                    <td>
+                        <button onclick="prepararEdicao(${p.id}, '${p.descricao}', ${p.valorTotal}, ${p.cliente.id})" 
+                                style="padding:5px 10px; width:auto; font-size:12px; background:#a1887f">Editar</button>
+                    </td>
+                </tr>`;
+        });
+    }
+
+    function prepararEdicao(id, desc, valor, clienteId) {
+        editandoPedidoId = id;
+        document.getElementById('descPedido').value = desc;
+        document.getElementById('valorPedido').value = valor;
+        document.getElementById('clienteSelect').value = clienteId;
+        document.getElementById('btnPedido').innerText = "Salvar Alterações";
+        window.scrollTo({top: 0, behavior: 'smooth'});
+    }
+
+    document.getElementById('clienteForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const dados = { nome: document.getElementById('nomeCliente').value, email: document.getElementById('emailCliente').value };
+        await fetch('/clientes', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(dados) });
+        e.target.reset();
+        carregarDados(); // Recarrega o select com o novo cliente
+    });
+
+    document.getElementById('pedidoForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const dados = {
+            descricao: document.getElementById('descPedido').value,
+            valor: parseFloat(document.getElementById('valorPedido').value),
+            clienteId: parseInt(document.getElementById('clienteSelect').value)
+        };
+
+        const url = editandoPedidoId ? `/pedidos/${editandoPedidoId}` : '/pedidos';
+        const metodo = editandoPedidoId ? 'PUT' : 'POST';
+
+        await fetch(url, { method: metodo, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(dados) });
+        
+        editandoPedidoId = null;
+        document.getElementById('btnPedido').innerText = "Finalizar Pedido";
+        e.target.reset();
+        carregarPedidos();
+    });
+
+    // Inicia tudo
+    carregarDados();
+</script>
+</body>
+</html>
